@@ -1,7 +1,79 @@
-echo "# -_-_-" >> README.md
-git init
-git add README.md
-git commit -m "first commit"
-git branch -M main
-git remote add origin https://github.com/lugia700/-_-_-.git
-git push -u origin main
+
+import numpy as np
+import tensorflow as tf
+from tensorflow.keras import layers, models
+from sklearn.preprocessing import StandardScaler
+from sklearn.model_selection import train_test_split
+
+
+X_raw = np.array([
+    # HR, HRV, Accel, SpO2
+    [78.5,  0.350, 98.0], [82.1, 0.420, 98.0], [75.3,  0.150, 99.0], [80.0,  0.280, 97.0],
+    [77.2,  0.220, 98.0],  # Wake (0)
+    [65.2,  0.042, 97.0], [63.8,  0.021, 97.0], [68.1,  0.085, 96.0], [64.0,  0.033, 97.0],
+    [62.5,  0.015, 97.0],  # Light (1)
+    [54.1,  0.002, 96.0], [52.3,  0.001, 95.0], [53.8,  0.001, 96.0], [55.0,  0.003, 95.0],
+    [51.9,  0.001, 96.0],  # Deep (2)
+    [72.4, 0.005, 94.0], [68.7, 0.007, 95.0], [75.1,  0.004, 93.0], [71.0,  0.006, 94.0],
+    [74.3,  0.005, 94.0]  # REM (3)
+])
+
+y_raw = np.array([
+    0, 0, 0, 0, 0,  # Wake
+    1, 1, 1, 1, 1,  # Light
+    2, 2, 2, 2, 2,  # Deep
+    3, 3, 3, 3, 3  # REM
+])
+
+# 2. 데이터 전처리 (Preprocessing)
+# 각 특성(Feature)의 평균을 0, 표준편차를 1로 변환하여 모델의 학습 안정성을 높입니다.
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X_raw)
+
+# 학습 데이터와 검증 데이터 분리 (현재는 데이터가 적어 시연용으로 분리)
+X_train, X_val, y_train, y_val = train_test_split(X_scaled, y_raw, test_size=0.2, random_state=42)
+
+# 3. TensorFlow 모델 정의 (심층 신경망 / MLP)
+model = models.Sequential([
+    # 입력층: 4개의 피처 (HR, Accel, SpO2)를 받음
+    layers.Input(shape=(3,)),
+
+    # 은닉층 1: 32개 노드 + ReLU 활성화 함수
+    layers.Dense(32, activation='relu'),
+    layers.Dropout(0.2),
+
+    # 은닉층 2: 16개 노드
+    layers.Dense(16, activation='relu'),
+
+    # 출력층: 4개 클래스(수면 단계)에 대한 확률을 Softmax로 출력
+    layers.Dense(4, activation='softmax')
+])
+
+# 4. 모델 컴파일 (Compile)
+model.compile(
+    optimizer='adam',
+    loss='sparse_categorical_crossentropy',
+    metrics=['accuracy']
+)
+
+# 모델 구조 출력
+model.summary()
+
+# 5. 모델 학습 (Training)
+history = model.fit(
+    X_train, y_train,
+    validation_data=(X_val, y_val),
+    epochs=50,
+    batch_size=4,
+    verbose=1
+)
+
+# 6. 실시간 예측 테스트 (추론)
+sample_light_sleep = np.array([[64.0, 40.2, 0.033, 97.0]])  # 얕은 수면 예측용 샘플
+sample_scaled = scaler.transform(sample_light_sleep)  # 학습할 때 사용한 스케일러 그대로 적용
+
+predictions = model.predict(sample_scaled)
+predicted_class = np.argmax(predictions)
+
+print(f"\n[추론 결과] 각 클래스별 확률: {predictions[0]}")
+print(f"최종 예측 수면 단계: {predicted_class} (1이면 Light Sleep)")
